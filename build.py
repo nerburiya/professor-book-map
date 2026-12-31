@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 import openpyxl
 
 ROOT = Path(__file__).parent
-TRACKS = ["인문", "사회", "교육", "예체능"]
+TRACKS = ["인문", "사회", "교육", "예체능", "자연", "공학", "의약"]
 
 
 def rows(ws):
