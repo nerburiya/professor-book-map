@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>교수의 서재 도서 지도</title>
-<meta name="description" content="교수가 쓴 일곱 계열 도서 726권을 주제로 이은 지식 그래프">
+<meta name="description" content="교수가 쓴 일곱 계열 도서 725권을 주제로 이은 지식 그래프">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='5' cy='5' r='3' fill='%23338ced'/><circle cx='12' cy='11' r='3' fill='%23d28e05'/></svg>">
 <style>
 :root{color-scheme:dark;--bg:#1e1e1e;--side:#262626;--line:#3a3a3a;--ink:#e6e6e6;--mute:#a8a8a8;--hover:#333}
@@ -222,7 +222,7 @@ const home=()=>`<p>교수가 쓴 ${DATA.tracks.filter(t=>on[t]).join('·')||'(�
   <h3>전공별 그래프</h3><p class="mute">전공을 누르면 그 전공만 따로 펼쳐집니다.</p>
   ${DATA.tracks.filter(t=>on[t]).map(t=>`<h4><span class="dot${shape(t)}" style="--c:${COLOR[t]}"></span>${t}</h4><p class="chips">${depts.filter(d=>deptBooks(d)[0].track===t).map(d=>`<a href="#${encodeURIComponent(d.id)}">${esc(d.label)} <small>${deptBooks(d).length}</small></a>`).join('')}</p>`).join('')}
   ${list('주제',themes.filter(inTrack))}
-  <h3>출처</h3><p class="mute">「교수의 서재: 진로계열별 전공교수 도서」, 한백고 박유진, 2026. 12. 31.<br>도서 목록과 탐구 질문을 이 자료에서 가져왔습니다.</p>
+  <h3>출처</h3><p class="mute">「교수의 서재: 진로계열별 전공교수 도서」, 한백고 박유진, 2026. 12. 31.<br>도서 목록과 탐구 질문을 이 자료에서 가져왔습니다. 일부 책의 키워드, 출판사, 연도, 제목은 서점과 도서관 자료로 보충했습니다.</p>
   <h3>자료 안내</h3><p class="mute">교수의 소속은 저자 소개에서 확인한 것으로 지금과 다를 수 있습니다. 연도는 확인한 판의 발행연도입니다. 주제 분류는 책 제목과 키워드를 바탕으로 AI가 묶었고, 책의 내용을 모두 검토한 결과는 아닙니다.</p>`
 const panel=()=>$('#panel').innerHTML=sel?VIEW[sel.type](sel):home()
 const refresh=()=>$('#q').value.trim()?search():panel()

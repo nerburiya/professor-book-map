@@ -44,12 +44,17 @@ def read_xlsx(xlsx):
                          src=src, url=url.get(f"J{r[0].row}", "").replace("//w-ww.", "//www."))  # 엑셀의 주소 오타
         people.setdefault(author.strip(), dict(univ=univ, check=check))
     for no, add in json.loads((ROOT / "wiki/보충.json").read_text(encoding="utf-8")).items():
+        if "제외" in add:
+            del books[int(no)]
+            continue
         b = books[int(no)]  # 엑셀 값이 "확인 중"일 때만 채운다. 엑셀을 고치면 엑셀이 우선.
-        b["kw"] = b["kw"] or add["kw"].split(", ")
+        if "kw" in add:
+            b["kw"] = b["kw"] or add["kw"].split(", ")
         if b["pub"] == "확인 중" and "pub" in add:
             b.update(pub=add["pub"], year=add["year"])
-        if "title" in add and b["title"] == add["title"]["엑셀"]:
-            b["title"] = add["title"]["바로잡음"]
+        for k in ("title", "url"):
+            if k in add and b[k] == add[k]["엑셀"]:
+                b[k] = add[k]["바로잡음"]
     for t in TRACKS:
         for r in rows(wb[t]):
             v = [c.value for c in r]
