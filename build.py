@@ -1,4 +1,4 @@
-"""엑셀(원자료) + wiki/주제/*.md -> docs/data.js, wiki/index.md
+"""엑셀(원자료) + wiki/보충.json + wiki/주제/*.md -> docs/data.js, wiki/index.md
 
 사용: python build.py [엑셀파일]   (필요: pip install openpyxl)
 연결이 깨졌거나 주제가 없는 책이 있으면 아무것도 쓰지 않고 멈춘다.
@@ -43,6 +43,13 @@ def read_xlsx(xlsx):
                          kw=[] if kw == "확인 중" else [k.strip() for k in kw.split(",")],
                          src=src, url=url.get(f"J{r[0].row}", "").replace("//w-ww.", "//www."))  # 엑셀의 주소 오타
         people.setdefault(author.strip(), dict(univ=univ, check=check))
+    for no, add in json.loads((ROOT / "wiki/보충.json").read_text(encoding="utf-8")).items():
+        b = books[int(no)]  # 엑셀 값이 "확인 중"일 때만 채운다. 엑셀을 고치면 엑셀이 우선.
+        b["kw"] = b["kw"] or add["kw"].split(", ")
+        if b["pub"] == "확인 중" and "pub" in add:
+            b.update(pub=add["pub"], year=add["year"])
+        if "title" in add and b["title"] == add["title"]["엑셀"]:
+            b["title"] = add["title"]["바로잡음"]
     for t in TRACKS:
         for r in rows(wb[t]):
             v = [c.value for c in r]
