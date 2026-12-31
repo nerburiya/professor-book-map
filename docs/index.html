@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>교수의 서재 도서 지도</title>
+<meta name="description" content="교수가 쓴 인문·사회·교육·예체능 도서 415권을 주제로 이은 지식 그래프">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='5' cy='5' r='3' fill='%23338ced'/><circle cx='12' cy='11' r='3' fill='%23d28e05'/></svg>">
+<style>
+:root{color-scheme:dark;--bg:#1e1e1e;--side:#262626;--line:#3a3a3a;--ink:#e6e6e6;--mute:#a8a8a8;--hover:#333}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:grid;grid-template-columns:1fr 380px;background:var(--bg);color:var(--ink);font:15px/1.6 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{position:relative;overflow:hidden;min-width:0;min-height:0}
+#graph{position:absolute;inset:0}
+aside{background:var(--side);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+header{padding:16px 20px 12px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0 0 10px}
+h1 a{color:inherit;text-decoration:none}
+h2{font-size:21px;line-height:1.35;margin:4px 0 8px}
+h3{font-size:14px;margin:22px 0 6px}
+p{margin:6px 0}
+input[type=search]{width:100%;padding:9px 12px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid #6b6b6b;border-radius:6px}
+#panel{overflow-y:auto;padding:14px 20px 32px;flex:1}
+.mute{color:var(--mute);font-size:14px}
+ul{list-style:none;margin:0 -8px;padding:0}
+li a{display:flex;gap:9px;align-items:baseline;padding:5px 8px;border-radius:5px;color:var(--ink);text-decoration:none}
+li a:hover{background:var(--hover)}
+li a span:nth-child(2){flex:1}
+li small{color:var(--mute);font-size:13px;white-space:nowrap}
+.dot{flex:none;width:10px;height:10px;border-radius:50%;display:inline-block;border:2px solid var(--c);background:var(--c)}
+.교수{background:none}.주제{--c:#dadada}.전공{border-radius:1px;--c:#a8a8a8;background:none}
+blockquote{margin:12px 0;padding:12px 14px;background:var(--bg);border-radius:6px}
+.btn{display:inline-block;margin-top:10px;padding:7px 14px;border:1px solid #6b6b6b;border-radius:6px;color:var(--ink);text-decoration:none}
+.btn:hover{background:var(--hover)}
+:focus-visible{outline:2px solid #8cc0ff;outline-offset:1px}
+#filters{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px 14px;max-width:calc(100% - 24px);padding:8px 12px;background:#262626e6;border:1px solid var(--line);border-radius:8px;font-size:14px}
+#filters label{display:flex;gap:6px;align-items:center;cursor:pointer}
+#filters input{margin:0;accent-color:#8a8a8a}
+#filters i{width:1px;background:var(--line)}
+#fit{position:absolute;left:12px;bottom:12px;padding:7px 14px;font:inherit;font-size:14px;color:var(--ink);background:#262626e6;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.graph-tooltip{font:14px/1.5 Pretendard,"Malgun Gothic",sans-serif!important}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:48dvh 1fr}aside{border-left:0;border-top:1px solid var(--line)}header{padding:10px 16px}h1{font-size:16px;margin-bottom:6px}#panel{padding:10px 16px 24px}main{display:flex;flex-direction:column}#graph{position:relative;inset:auto;flex:1;min-height:0;order:1}#filters{position:static;max-width:none;gap:3px 11px;padding:6px 12px;font-size:13px;border-width:0 0 1px;border-radius:0}#filters i{display:none}}
+</style>
+</head>
+<body>
+<main>
+  <div id="graph" role="img" aria-label="도서, 교수, 주제의 연결 그래프. 같은 내용을 옆의 목록에서 글로 볼 수 있습니다."></div>
+  <div id="filters" role="group" aria-label="그래프에 보일 항목"></div>
+  <button id="fit" type="button">전체 보기</button>
+</main>
+<aside>
+  <header>
+    <h1><a href="#">교수의 서재 도서 지도</a></h1>
+    <input type="search" id="q" placeholder="책, 교수, 주제, 키워드 찾기" aria-label="책, 교수, 주제, 키워드 찾기">
+  </header>
+  <div id="panel" aria-live="polite"></div>
+</aside>
+<script src="force-graph.min.js"></script>
+<script src="data.js"></script>
+<script>
+const $=s=>document.querySelector(s)
+const COLOR={인문:'#338ced',사회:'#00a888',교육:'#d28e05',예체능:'#c03fae'}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`)
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// ── 노드와 연결 ──
+const node={},links=[]
+const add=(type,key,label,extra)=>node[type+'/'+key]??={id:type+'/'+key,type,label,near:new Set,...extra}
+const link=(a,b)=>{if(a.near.has(b))return;a.near.add(b);b.near.add(a);links.push({source:a,target:b})}
+const byId={}
+for(const b of DATA.books){
+  const n=byId[b.id]=add('도서',b.id,b.title,{b,track:b.track})
+  const p=add('교수',b.author,b.author,{p:DATA.people[b.author],track:b.track})
+  link(n,p); link(p,add('전공',b.dept,b.dept))
+}
+for(const [name,t] of Object.entries(DATA.themes)){const n=add('주제',name,name,{t});t.books.forEach(i=>link(n,byId[i]))}
+for(const [name,t] of Object.entries(DATA.themes))t.rel.forEach(r=>link(node['주제/'+name],node['주제/'+r]))
+const all=Object.values(node)
+const books=n=>[...n.near].filter(m=>m.type==='도서')
+const color=n=>n.type==='주제'?'#dadada':n.type==='전공'?'#a8a8a8':COLOR[n.track]
+for(const n of all)n.r=n.type==='주제'?5+Math.sqrt(books(n).length)*2:n.type==='도서'?5.5:n.type==='교수'?5+Math.sqrt(books(n).length):8
+
+// ── 거르기 ──
+const on={주제:true,도서:true,교수:true,전공:false};for(const t of DATA.tracks)on[t]=true
+const count=t=>DATA.books.filter(b=>b.track===t).length
+$('#filters').innerHTML=DATA.tracks.map(t=>`<label><input type="checkbox" data-k="${t}" checked><span class="dot" style="--c:${COLOR[t]}"></span>${t} ${count(t)}</label>`).join('')
+  +'<i></i>'+['주제','도서','교수','전공'].map(t=>`<label><input type="checkbox" data-k="${t}" ${on[t]?'checked':''}><span class="dot ${t}" style="${t==='주제'||t==='전공'?'':'--c:#a8a8a8'}"></span>${t}</label>`).join('')
+$('#filters').onchange=e=>{on[e.target.dataset.k]=e.target.checked;first=true;show()}
+const inTrack=n=>n.type==='도서'?on[n.track]:n.type==='전공'?[...n.near].some(p=>books(p).some(b=>on[b.track])):books(n).some(b=>on[b.track])
+const visible=n=>on[n.type]&&inTrack(n)
+function show(){
+  const s=new Set(all.filter(visible))
+  G.graphData({nodes:[...s],links:links.filter(l=>s.has(l.source)&&s.has(l.target))})
+}
+
+// ── 그래프 ──
+let sel=null,hover=null
+// 화면이 움직여 멈춘 마우스 아래로 들어온 점은 가리킨 것으로 보지 않는다
+let moved=false
+$('#graph').addEventListener('pointermove',()=>moved=true,true)
+const lit=n=>{const f=hover||sel;return !f||n===f||f.near.has(n)}
+const G=new ForceGraph($('#graph')).backgroundColor('#1e1e1e')
+  .nodeLabel(n=>esc(n.label)+(n.b?`<br><span style="color:#bbb">${esc(n.b.author)} · ${esc(n.b.pub)}</span>`:''))
+  .nodeCanvasObject((n,c)=>{
+    c.globalAlpha=lit(n)?1:.12; c.beginPath()
+    if(n.type==='전공')c.rect(n.x-n.r*.8,n.y-n.r*.8,n.r*1.6,n.r*1.6); else c.arc(n.x,n.y,n.r,0,7)
+    const hollow=n.type==='교수'||n.type==='전공'
+    c.fillStyle=hollow?'#1e1e1e':color(n); c.fill()
+    if(hollow){c.lineWidth=1.6;c.strokeStyle=color(n);c.stroke()}
+    if(n===sel){c.beginPath();c.arc(n.x,n.y,n.r+3,0,7);c.lineWidth=1.5;c.strokeStyle='#fff';c.stroke()}
+    c.globalAlpha=1
+  })
+  .nodePointerAreaPaint((n,col,c)=>{c.fillStyle=col;c.beginPath();c.arc(n.x,n.y,n.r+3,0,7);c.fill()})
+  .linkColor(l=>{const f=hover||sel;return !f?'rgba(255,255,255,.10)':l.source===f||l.target===f?'rgba(255,255,255,.55)':'rgba(255,255,255,.03)'})
+  .onNodeHover(n=>{hover=moved?n:null;$('#graph').style.cursor=n?'pointer':''})
+  .onNodeClick(n=>go(n.id)).onBackgroundClick(()=>go(''))
+  .autoPauseRedraw(false).maxZoom(6).warmupTicks(calm?300:120).cooldownTicks(calm?0:180)
+  .onRenderFramePost(labels)
+G.d3Force('charge').strength(n=>n.type==='주제'?-380:-60)
+const pair=l=>l.source.type==='주제'&&l.target.type==='주제'
+G.d3Force('link').distance(l=>pair(l)?70:30).strength(l=>pair(l)?.3:l.source.type==='주제'?.22:.5)
+
+// 이름은 중요한 것부터 그리고, 이미 그린 이름과 겹치면 건너뛴다
+function labels(c,k){
+  const f=hover||sel,done=[]
+  const rank=n=>n===f?0:f&&f.near.has(n)?1:n.type==='주제'?2:n.type==='전공'?3:n.type==='교수'?4:5
+  const list=G.graphData().nodes.filter(n=>f?lit(n):n.type==='주제'||n.type==='전공'||k>(n.type==='교수'?1.6:2.4))
+  list.sort((a,b)=>rank(a)-rank(b)||b.r-a.r)
+  c.textAlign='center';c.textBaseline='top';c.lineJoin='round'
+  const W=G.width(),H=G.height()
+  for(const n of list){
+    const p=G.graph2ScreenCoords(n.x,n.y); if(p.x<-80||p.y<-20||p.x>W+80||p.y>H)continue
+    const px=n===f?15:n.type==='주제'?13:12,text=n.label.length>22?n.label.slice(0,21)+'…':n.label
+    c.font=`${n.type==='주제'||n===f?600:400} ${px/k}px Pretendard,"Malgun Gothic",sans-serif`
+    const w=c.measureText(text).width*k/2+3,off=n===sel?6:0,y=p.y+(n.r+off)*k+3
+    const box=[p.x-w,y,p.x+w,y+px+3]
+    if(done.some(d=>box[0]<d[2]&&box[2]>d[0]&&box[1]<d[3]&&box[3]>d[1]))continue
+    done.push(box)
+    const gy=n.y+n.r+off+3/k
+    c.lineWidth=3/k;c.strokeStyle='#1e1e1e';c.strokeText(text,n.x,gy)
+    c.fillStyle=n.type==='주제'||n===f?'#f2f2f2':'#c4c4c4';c.fillText(text,n.x,gy)
+  }
+}
+const ms=calm?0:600
+const fit=()=>G.zoomToFit(ms,innerWidth>800?55:20)
+let first=true
+G.onEngineStop(()=>{if(first){first=false;sel?focus():fit()}})
+$('#fit').onclick=()=>{location.hash?go(''):0;fit()}
+new ResizeObserver(([e])=>G.width(e.contentRect.width).height(e.contentRect.height)).observe($('#graph'))
+function focus(){
+  if(!visible(sel))return
+  // 이웃이 다 들어오도록 맞추되 너무 가까이 가지는 않는다
+  const b=G.getGraphBbox(n=>n===sel||sel.near.has(n)),pad=innerWidth>800?180:90
+  G.centerAt((b.x[0]+b.x[1])/2,(b.y[0]+b.y[1])/2,ms)
+  G.zoom(Math.min(2.6,(G.width()-pad)/(b.x[1]-b.x[0]),(G.height()-pad)/(b.y[1]-b.y[0])),ms)
+}
+
+// ── 옆 패널 ──
+const go=id=>location.hash=id?encodeURIComponent(id):''
+const item=(n,note='')=>`<li><a href="#${encodeURIComponent(n.id)}"><span class="dot ${n.type}" style="${n.type==='주제'||n.type==='전공'?'':'--c:'+color(n)}"></span><span>${esc(n.label)}</span><small>${esc(note)}</small></a></li>`
+const note=n=>n.type==='도서'?n.b.author:books(n).length?books(n).length+'권':n.type
+const list=(title,ns,f=note)=>ns.length?`<h3>${esc(title)}</h3><ul>${ns.map(n=>item(n,f(n))).join('')}</ul>`:''
+const of=(n,t)=>[...n.near].filter(m=>m.type===t)
+const byTrack=ns=>DATA.tracks.map(t=>list(t+' 도서',ns.filter(n=>n.track===t))).join('')
+const themes=all.filter(n=>n.type==='주제').sort((a,b)=>a.label.localeCompare(b.label,'ko'))
+const VIEW={
+  도서(n){
+    const b=n.b,mine=of(n,'주제')
+    const score=m=>m===n?0:mine.filter(t=>m.near.has(t)).length+2*m.b.kw.filter(k=>b.kw.includes(k)).length
+    const near=all.filter(m=>m.type==='도서'&&m.b.author!==b.author).map(m=>[score(m),m]).filter(x=>x[0]>1).sort((x,y)=>y[0]-x[0]).slice(0,6).map(x=>x[1])
+    return `<p class="mute">${esc(b.track)} · ${esc(b.dept)}</p><h2>${esc(b.title)}</h2>
+      <p>${esc(b.author)} 지음<br><span class="mute">${esc(b.pub)}${b.year?', '+esc(b.year):''}</span></p>
+      <p>${b.kw.length?esc(b.kw.join(', ')):'<span class="mute">키워드 확인 중</span>'}</p>
+      <a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">${b.src==='책 정보'?'책 정보 보기':esc(b.src)+'에서 보기'}</a>`
+      +list('이 책이 놓인 주제',mine)+list('지은이',of(n,'교수'))
+      +list('같은 지은이의 책',books(of(n,'교수')[0]).filter(m=>m!==n),m=>m.b.year||'')+list('가까이 있는 책',near)
+  },
+  교수(n){const p=n.p
+    return `<p class="mute">교수</p><h2>${esc(n.label)}</h2><p>${esc(p.aff)}${p.check==='참고자료 기준'?' <span class="mute">(참고자료 기준)</span>':''}${p.field?`<br><span class="mute">${esc(p.field)}</span>`:''}</p>
+      <blockquote>${esc(p.q)}<br><span class="mute">탐구 질문 · 권하는 대상: ${esc(p.who)}</span></blockquote>`
+      +list('쓴 책',books(n),m=>m.b.year||'')+list('전공',of(n,'전공'),()=>'')
+  },
+  주제(n){return `<p class="mute">주제 · 도서 ${books(n).length}권</p><h2>${esc(n.label)}</h2><p>${esc(n.t.desc)}</p>`+list('함께 볼 주제',of(n,'주제'))+byTrack(books(n))},
+  전공(n){const ps=of(n,'교수');return `<p class="mute">전공</p><h2>${esc(n.label)}</h2>`+list('교수',ps)+list('도서',ps.flatMap(books).filter(b=>b.b.dept===n.label))}
+}
+const home=()=>`<p>교수가 쓴 인문·사회·교육·예체능 도서 ${DATA.books.length}권을 ${themes.length}개 주제로 이었습니다. 점을 누르면 연결된 책과 사람이 드러납니다.</p>
+  ${list('주제',themes)}
+  <h3>자료 안내</h3><p class="mute">교수의 소속은 저자 소개에서 확인한 것으로 지금과 다를 수 있습니다. 연도는 확인한 판의 발행연도입니다. 주제 분류는 책 제목과 키워드를 바탕으로 AI가 묶었고, 책의 내용을 모두 검토한 결과는 아닙니다.</p>`
+function render(){
+  let id='';try{id=decodeURIComponent(location.hash.slice(1))}catch{}
+  sel=Object.hasOwn(node,id)?node[id]:null; hover=null; moved=false
+  $('#q').value=''
+  $('#panel').innerHTML=sel?VIEW[sel.type](sel):home()
+  $('#panel').scrollTop=0
+  document.title=(sel?sel.label+' | ':'')+'교수의 서재 도서 지도'
+  if(sel&&!first)focus()
+}
+$('#q').oninput=e=>{
+  const q=e.target.value.trim().toLowerCase().replace(/\s+/g,'')
+  if(!q)return render()
+  const hit=s=>String(s??'').toLowerCase().replace(/\s+/g,'').includes(q)
+  const r=all.filter(n=>hit(n.label)||n.b&&(n.b.kw.some(hit)||hit(n.b.author)||hit(n.b.pub))||n.p&&hit(n.p.aff))
+  $('#panel').innerHTML=r.length?['주제','교수','전공','도서'].map(t=>list(t,r.filter(n=>n.type===t))).join(''):'<p>찾는 항목이 없습니다. 더 짧은 낱말로 찾아보세요.</p>'
+}
+addEventListener('hashchange',render)
+render();show()
+</script>
+</body>
+</html>
